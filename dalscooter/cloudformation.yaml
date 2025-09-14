@@ -1,0 +1,3117 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'DALScooter Authentication System - Complete and Fully Functional'
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: DALScooter
+    Description: Name of the project
+  
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+    Description: Environment name
+  
+  NotificationEmail:
+    Type: String
+    Description: Email address for notifications (required)
+    AllowedPattern: ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$
+    ConstraintDescription: Must be a valid email address
+
+  QuickSightUserName:
+    Type: String
+    Default: nirbhay
+    Description: QuickSight username for dashboard access
+
+Resources:
+  # Nested Stack
+  LexNestedStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: https://s3.amazonaws.com/dalscooter-lambda-bucket-team10/chatbot-template/lex-chatbot.yaml
+      Parameters:
+        SubmitConcernLambdaArn: !GetAtt SubmitConcernFunction.Arn
+        AppNavigationHelpFunctionArn: !GetAtt AppNavigationHelpFunction.Arn
+        GetBookingDetailsFunctionArn:  !GetAtt GetBookingDetailsFunction.Arn
+        LexRouterFunctionArn: !GetAtt LexRouterFunction.Arn
+
+  # DynamoDB Tables
+  UserDetailsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${ProjectName}-UserDetails-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: email-index
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+
+  SecurityQuestionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${ProjectName}-SecurityQuestions-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+
+  CaesarChallengesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${ProjectName}-CaesarChallenges-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+
+  AuthSessionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${ProjectName}-AuthSessions-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: sessionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sessionId
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+  
+  BookingTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BookingTable
+      AttributeDefinitions:
+        - AttributeName: booking_id
+          AttributeType: S
+        - AttributeName: user_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: booking_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: user_id-index
+          KeySchema:
+            - AttributeName: user_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+          # ProvisionedThroughput:
+          #   ReadCapacityUnits: 5
+          #   WriteCapacityUnits: 5
+      BillingMode: PAY_PER_REQUEST
+
+  VehiclesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Vehicles
+      AttributeDefinitions:
+        - AttributeName: vehicle_id
+          AttributeType: S
+        - AttributeName: owner_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: vehicle_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: owner_id-index
+          KeySchema:
+            - AttributeName: owner_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      BillingMode: PAY_PER_REQUEST
+
+  CustomerConcernsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: customer_concerns
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: concern_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: concern_id
+          KeyType: HASH
+  
+  FeedbackTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${ProjectName}-Feedback-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: feedback_id
+          AttributeType: S
+        - AttributeName: user_id
+          AttributeType: S
+        - AttributeName: booking_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: feedback_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: user_id-index
+          KeySchema:
+            - AttributeName: user_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: booking_id-index
+          KeySchema:
+            - AttributeName: booking_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+
+  QuickSightDataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'dalscooter-quicksight-data-${Environment}-${AWS::AccountId}'
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+
+  # Cognito User Pool
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${ProjectName}-UserPool-${Environment}'
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+      AutoVerifiedAttributes:
+        - email
+      MfaConfiguration: 'OFF'
+      UsernameAttributes:
+        - email
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+        - Name: name
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+        - Name: user_id
+          AttributeDataType: String
+          Mutable: true
+        - Name: user_type
+          AttributeDataType: String
+          Mutable: true
+      UserPoolTags:
+        Project: !Ref ProjectName
+        Environment: !Ref Environment
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub '${ProjectName}-UserPoolClient-${Environment}'
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_ADMIN_USER_PASSWORD_AUTH
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+
+  # SNS Topic for Notifications
+  NotificationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-Notifications-${Environment}'
+      DisplayName: DALScooter Authentication Notifications
+
+  NotificationSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: email
+      TopicArn: !Ref NotificationTopic
+      Endpoint: !Ref NotificationEmail
+
+  # S3 bucket for lambda code
+  # LambdaCodeBucket:
+  #   Type: AWS::S3::Bucket
+  #   Properties:
+  #       BucketName: dalscooter-lambda-bucket-team10
+  #       VersioningConfiguration:
+  #           Status: Enabled
+  #       Tags:
+  #         - Key: Project
+  #           Value: DALScooter
+
+  AmplifyApp:
+    Type: AWS::Amplify::App
+    Properties:
+      Name: !Sub '${ProjectName}-Frontend-${Environment}'
+      Description: 'DALScooter React Frontend'
+      Platform: WEB
+      EnvironmentVariables:
+        - Name: REACT_APP_API_URL
+          Value: !Sub 'https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+        - Name: REACT_APP_COGNITO_USER_POOL_ID
+          Value: !Ref UserPool
+        - Name: REACT_APP_COGNITO_CLIENT_ID
+          Value: !Ref UserPoolClient
+        - Name: REACT_APP_ENVIRONMENT
+          Value: !Ref Environment
+        - Name: REACT_APP_AWS_REGION
+          Value: !Ref AWS::Region
+      CustomRules:
+        - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|ttf|map|json)$)([^.]+$)/>'
+          Target: '/index.html'
+          Status: '200'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+
+  # IAM Role for Lambda Functions
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DALScooterLambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - dynamodb:DescribeTable
+                Resource:
+                  - !GetAtt UserDetailsTable.Arn
+                  - !GetAtt SecurityQuestionsTable.Arn
+                  - !GetAtt CaesarChallengesTable.Arn
+                  - !GetAtt AuthSessionsTable.Arn
+                  - !GetAtt BookingTable.Arn
+                  - !GetAtt VehiclesTable.Arn
+                  - !GetAtt CustomerConcernsTable.Arn
+                  - !GetAtt FeedbackTable.Arn
+                  - !Sub '${BookingTable.Arn}/index/*'
+                  - !Sub '${UserDetailsTable.Arn}/index/*'
+                  - !Sub '${VehiclesTable.Arn}/index/*'
+                  - !Sub '${FeedbackTable.Arn}/index/*'
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminCreateUser
+                  - cognito-idp:AdminSetUserPassword
+                  - cognito-idp:AdminInitiateAuth
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:ListUsers
+                Resource: !GetAtt UserPool.Arn
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref NotificationTopic
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:*'
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource: !GetAtt BookingQueue.Arn
+              - Effect: Allow
+                Action:
+                  - comprehend:DetectSentiment
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:PutObjectAcl
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource: !Sub 'arn:aws:s3:::${QuickSightDataBucket}/*'
+              - Effect: Allow
+                Action:
+                  - ses:SendEmail
+                  - ses:SendRawEmail
+                  - ses:GetSendQuota
+                  - ses:GetSendStatistics
+                Resource: "*"
+
+  # ===== QUICKSIGHT SERVICE ROLE =====
+  QuickSightServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-QuickSight-ServiceRole-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: quicksight.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: QuickSightDynamoDBAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:DescribeTable
+                  - dynamodb:ListTables
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - dynamodb:GetItem
+                  - dynamodb:BatchGetItem
+                Resource:
+                  - !GetAtt UserDetailsTable.Arn
+                  - !GetAtt BookingTable.Arn
+                  - !GetAtt FeedbackTable.Arn
+                  - !Sub '${UserDetailsTable.Arn}/index/*'
+                  - !Sub '${BookingTable.Arn}/index/*'
+                  - !Sub '${FeedbackTable.Arn}/index/*'
+        - PolicyName: QuickSightS3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - s3:ListBucket
+                  - s3:GetBucketLocation
+                Resource:
+                  - !Sub 'arn:aws:s3:::${QuickSightDataBucket}'
+                  - !Sub 'arn:aws:s3:::${QuickSightDataBucket}/*'
+
+  # Lambda Function for User Registration
+  UserRegistrationFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-UserRegistration-${Environment}'
+      Runtime: python3.9
+      Handler: index.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 60
+      MemorySize: 256
+      Environment:
+        Variables:
+          USER_POOL_ID: !Ref UserPool
+          SNS_TOPIC_ARN: !Ref NotificationTopic
+          USER_DETAILS_TABLE: !Ref UserDetailsTable
+          SECURITY_QUESTIONS_TABLE: !Ref SecurityQuestionsTable
+          CAESAR_CHALLENGES_TABLE: !Ref CaesarChallengesTable
+          SOURCE_EMAIL: "nirbhaymeghpara123@gmail.com"
+      Code:
+        ZipFile: |
+          import json
+          import boto3
+          import uuid
+          import hashlib
+          import random
+          import string
+          import os
+          from datetime import datetime
+          from botocore.exceptions import ClientError
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          # Initialize AWS clients
+          dynamodb = boto3.resource('dynamodb')
+          cognito = boto3.client('cognito-idp')
+          sns = boto3.client('sns')
+
+          # Environment variables
+          USER_POOL_ID = os.environ['USER_POOL_ID']
+          SNS_TOPIC_ARN = os.environ['SNS_TOPIC_ARN']
+          USER_DETAILS_TABLE = os.environ['USER_DETAILS_TABLE']
+          SECURITY_QUESTIONS_TABLE = os.environ['SECURITY_QUESTIONS_TABLE']
+          CAESAR_CHALLENGES_TABLE = os.environ['CAESAR_CHALLENGES_TABLE']
+
+          def lambda_handler(event, context):
+              """Handle user registration with validation and multi-factor authentication setup"""
+              
+              # Add CORS headers for all responses
+              headers = {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': '*',
+                  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+                  'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+              }
+              
+              try:
+                  # Handle preflight OPTIONS request
+                  if event.get('httpMethod') == 'OPTIONS':
+                      return {
+                          'statusCode': 200,
+                          'headers': headers,
+                          'body': json.dumps({'message': 'CORS preflight'})
+                      }
+                  
+                  # Parse request body
+                  if isinstance(event.get('body'), str):
+                      body = json.loads(event['body'])
+                  else:
+                      body = event.get('body', {})
+                  
+                  logger.info(f"Registration request received: {json.dumps(body, default=str)}")
+                  
+                  # Extract and validate user details
+                  email = body.get('email', '').strip().lower()
+                  password = body.get('password', '')
+                  full_name = body.get('fullName', '').strip()
+                  user_type = body.get('userType', 'customer')
+                  security_question = body.get('securityQuestion', '')
+                  security_answer = body.get('securityAnswer', '').strip()
+                  
+                  # Validation
+                  if not all([email, password, full_name, security_question, security_answer]):
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'All fields are required',
+                              'missing_fields': [
+                                  field for field in ['email', 'password', 'fullName', 'securityQuestion', 'securityAnswer']
+                                  if not body.get(field)
+                              ]
+                          })
+                      }
+                  
+                  # Email validation
+                  if '@' not in email or '.' not in email:
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Invalid email format'
+                          })
+                      }
+                  
+                  # Password validation
+                  if len(password) < 8:
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Password must be at least 8 characters long'
+                          })
+                      }
+                  
+                  # Generate unique user ID
+                  user_id = str(uuid.uuid4())
+                  
+                  logger.info(f"Creating user with ID: {user_id}")
+                  
+                  # Create user in Cognito
+                  try:
+                      cognito_response = cognito.admin_create_user(
+                          UserPoolId=USER_POOL_ID,
+                          Username=email,
+                          TemporaryPassword=password,
+                          MessageAction='SUPPRESS',
+                          UserAttributes=[
+                              {'Name': 'email', 'Value': email},
+                              {'Name': 'name', 'Value': full_name},
+                              {'Name': 'custom:user_id', 'Value': user_id},
+                              {'Name': 'custom:user_type', 'Value': user_type},
+                              {'Name': 'email_verified', 'Value': 'true'}
+                          ]
+                      )
+                      
+                      logger.info(f"Created Cognito user: {cognito_response['User']['Username']}")
+                      
+                      # Set permanent password
+                      cognito.admin_set_user_password(
+                          UserPoolId=USER_POOL_ID,
+                          Username=email,
+                          Password=password,
+                          Permanent=True
+                      )
+                      
+                      logger.info("Set permanent password for user")
+                      
+                  except ClientError as e:
+                      error_code = e.response['Error']['Code']
+                      logger.error(f"Cognito error: {error_code}")
+                      
+                      if error_code == 'UsernameExistsException':
+                          return {
+                              'statusCode': 409,
+                              'headers': headers,
+                              'body': json.dumps({
+                                  'error': 'User with this email already exists'
+                              })
+                          }
+                      elif error_code == 'InvalidPasswordException':
+                          return {
+                              'statusCode': 400,
+                              'headers': headers,
+                              'body': json.dumps({
+                                  'error': 'Password does not meet requirements'
+                              })
+                          }
+                      else:
+                          logger.error(f"Unexpected Cognito error: {e}")
+                          return {
+                              'statusCode': 500,
+                              'headers': headers,
+                              'body': json.dumps({
+                                  'error': 'Failed to create user account'
+                              })
+                          }
+                  
+                  # Store user details in DynamoDB
+                  user_details_table = dynamodb.Table(USER_DETAILS_TABLE)
+                  user_details_table.put_item(
+                      Item={
+                          'userId': user_id,
+                          'email': email,
+                          'fullName': full_name,
+                          'userType': user_type,
+                          'registrationDate': datetime.utcnow().isoformat(),
+                          'isActive': True,
+                          'createdAt': datetime.utcnow().isoformat(),
+                          'updatedAt': datetime.utcnow().isoformat()
+                      }
+                  )
+                  
+                  logger.info("Stored user details in DynamoDB")
+                  
+                  # Store security question and hashed answer
+                  hashed_answer = hashlib.sha256(security_answer.lower().strip().encode()).hexdigest()
+                  security_questions_table = dynamodb.Table(SECURITY_QUESTIONS_TABLE)
+                  security_questions_table.put_item(
+                      Item={
+                          'userId': user_id,
+                          'question': security_question,
+                          'hashedAnswer': hashed_answer,
+                          'createdDate': datetime.utcnow().isoformat()
+                      }
+                  )
+                  
+                  logger.info("Stored security question in DynamoDB")
+                  
+                  # Generate Caesar cipher challenge
+                  caesar_challenge = generate_caesar_challenge()
+                  caesar_challenges_table = dynamodb.Table(CAESAR_CHALLENGES_TABLE)
+                  caesar_challenges_table.put_item(
+                      Item={
+                          'userId': user_id,
+                          'challenge': caesar_challenge['challenge'],
+                          'solution': caesar_challenge['solution'],
+                          'shift': caesar_challenge['shift'],
+                          'createdDate': datetime.utcnow().isoformat()
+                      }
+                  )
+                  
+                  logger.info("Generated and stored Caesar cipher challenge")
+                  
+                  # Send registration notification
+                  try:
+                      send_registration_notification(email, full_name)
+                      logger.info("Sent registration notification")
+                  except Exception as e:
+                      logger.error(f"Failed to send notification: {e}")
+                      # Don't fail registration if notification fails
+                  
+                  return {
+                      'statusCode': 200,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'message': 'User registered successfully',
+                          'userId': user_id,
+                          'email': email,
+                          'fullName': full_name,
+                          'userType': user_type,
+                          'registrationComplete': True,
+                          'timestamp': datetime.utcnow().isoformat()
+                      })
+                  }
+                  
+              except Exception as e:
+                  logger.error(f"Unexpected error in registration: {e}")
+                  return {
+                      'statusCode': 500,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'error': 'Internal server error during registration',
+                          'timestamp': datetime.utcnow().isoformat()
+                      })
+                  }
+
+          def generate_caesar_challenge():
+              """Generate a Caesar cipher challenge"""
+              phrases = [
+                  "HELLO WORLD",
+                  "SECURE LOGIN",
+                  "BIKE RENTAL",
+                  "DALSCOOTER APP",
+                  "CLOUD COMPUTING",
+                  "SERVERLESS TECH",
+                  "AUTHENTICATION",
+                  "MULTI FACTOR",
+                  "CYBER SECURITY",
+                  "DATA PROTECTION"
+              ]
+              
+              # Select random phrase and shift
+              phrase = random.choice(phrases)
+              shift = random.randint(1, 25)
+              
+              # Apply Caesar cipher
+              encrypted = ""
+              for char in phrase:
+                  if char.isalpha():
+                      ascii_offset = ord('A')
+                      encrypted += chr((ord(char) - ascii_offset + shift) % 26 + ascii_offset)
+                  else:
+                      encrypted += char
+              
+              return {
+                  'challenge': encrypted,
+                  'solution': phrase,
+                  'shift': shift
+              }
+
+          def send_registration_notification(email, full_name):
+              """Send registration notification via SES"""
+              try:
+                  ses = boto3.client('ses')
+                  source_email = os.environ.get('SOURCE_EMAIL', 'nirbhaymeghpara123@gmail.com')
+                  
+                  html_content = f"""
+                  <!DOCTYPE html>
+                  <html>
+                  <head>
+                      <style>
+                          body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+                          .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+                          .header {{ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }}
+                          .content {{ background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }}
+                          .welcome {{ font-size: 24px; margin-bottom: 20px; color: #2c3e50; }}
+                          .details {{ background: white; padding: 20px; border-radius: 8px; margin: 20px 0; }}
+                          .footer {{ text-align: center; margin-top: 30px; color: #666; }}
+                      </style>
+                  </head>
+                  <body>
+                      <div class="container">
+                          <div class="header">
+                              <h1>🎉 Welcome to DALScooter!</h1>
+                              <p>Your account has been successfully created</p>
+                          </div>
+                          <div class="content">
+                              <div class="welcome">Hi {full_name}! 👋</div>
+                              <p>Congratulations! Your DALScooter account is now active and ready to use.</p>
+                              
+                              <div class="details">
+                                  <h3>📋 Account Details:</h3>
+                                  <p><strong>Email:</strong> {email}</p>
+                                  <p><strong>Registration Date:</strong> {datetime.utcnow().strftime('%B %d, %Y at %H:%M UTC')}</p>
+                                  <p><strong>Status:</strong> ✅ Active</p>
+                              </div>
+                              
+                              <div class="details">
+                                  <h3>🔐 Login Process:</h3>
+                                  <p>Your account uses our secure 3-step authentication:</p>
+                                  <ol>
+                                      <li>Email and Password</li>
+                                      <li>Security Question</li>
+                                      <li>Caesar Cipher Challenge</li>
+                                  </ol>
+                              </div>
+                              
+                              <p>Ready to start your first ride? Log in to the DALScooter app and find a scooter near you!</p>
+                              
+                              <div class="footer">
+                                  <p>Thank you for choosing DALScooter! 🛴</p>
+                                  <p><em>This is an automated message. Please do not reply.</em></p>
+                              </div>
+                          </div>
+                      </div>
+                  </body>
+                  </html>
+                  """
+                  
+                  plain_text = f"""
+                  🎉 Welcome to DALScooter!
+                  
+                  Hi {full_name}!
+                  
+                  Your account has been successfully created and is now active.
+                  
+                  Account Details:
+                  • Email: {email}
+                  • Registration Date: {datetime.utcnow().strftime('%B %d, %Y at %H:%M UTC')}
+                  • Status: ✅ Active
+                  
+                  Login Process:
+                  Your account uses secure 3-step authentication:
+                  1. Email and Password
+                  2. Security Question  
+                  3. Caesar Cipher Challenge
+                  
+                  Ready to ride? Log in to the DALScooter app!
+                  
+                  Thank you for choosing DALScooter! 🛴
+                  """
+                  
+                  ses.send_email(
+                      Source=source_email,
+                      Destination={'ToAddresses': [email]},
+                      Message={
+                          'Subject': {'Data': f'🎉 Welcome to DALScooter - Account Created Successfully!'},
+                          'Body': {
+                              'Html': {'Data': html_content},
+                              'Text': {'Data': plain_text}
+                          }
+                      }
+                  )
+                  
+                  logger.info(f"Registration email sent successfully to: {email}")
+                  
+              except Exception as e:
+                  logger.error(f"Failed to send registration email: {e}")
+                  # Don't fail registration if email fails
+                  pass
+
+  # Lambda Function for Multi-Factor Authentication
+  MultiFactorAuthFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-MultiFactorAuth-${Environment}'
+      Runtime: python3.9
+      Handler: index.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 60
+      MemorySize: 256
+      Environment:
+        Variables:
+          USER_POOL_ID: !Ref UserPool
+          USER_POOL_CLIENT_ID: !Ref UserPoolClient
+          SNS_TOPIC_ARN: !Ref NotificationTopic
+          USER_DETAILS_TABLE: !Ref UserDetailsTable
+          SECURITY_QUESTIONS_TABLE: !Ref SecurityQuestionsTable
+          CAESAR_CHALLENGES_TABLE: !Ref CaesarChallengesTable
+          AUTH_SESSIONS_TABLE: !Ref AuthSessionsTable
+          SOURCE_EMAIL: "nirbhaymeghpara123@gmail.com"
+      Code:
+        ZipFile: |
+          import json
+          import boto3
+          import hashlib
+          import uuid
+          import os
+          from datetime import datetime, timedelta
+          from botocore.exceptions import ClientError
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          # Initialize AWS clients
+          dynamodb = boto3.resource('dynamodb')
+          cognito = boto3.client('cognito-idp')
+          sns = boto3.client('sns')
+
+          # Environment variables
+          USER_POOL_ID = os.environ['USER_POOL_ID']
+          USER_POOL_CLIENT_ID = os.environ['USER_POOL_CLIENT_ID']
+          SNS_TOPIC_ARN = os.environ['SNS_TOPIC_ARN']
+          USER_DETAILS_TABLE = os.environ['USER_DETAILS_TABLE']
+          SECURITY_QUESTIONS_TABLE = os.environ['SECURITY_QUESTIONS_TABLE']
+          CAESAR_CHALLENGES_TABLE = os.environ['CAESAR_CHALLENGES_TABLE']
+          AUTH_SESSIONS_TABLE = os.environ['AUTH_SESSIONS_TABLE']
+
+          def lambda_handler(event, context):
+              """Handle multi-factor authentication process"""
+              
+              # Add CORS headers for all responses
+              headers = {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': '*',
+                  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+                  'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+              }
+              
+              try:
+                  # Handle preflight OPTIONS request
+                  if event.get('httpMethod') == 'OPTIONS':
+                      return {
+                          'statusCode': 200,
+                          'headers': headers,
+                          'body': json.dumps({'message': 'CORS preflight'})
+                      }
+                  
+                  # Parse request body
+                  if isinstance(event.get('body'), str):
+                      body = json.loads(event['body'])
+                  else:
+                      body = event.get('body', {})
+                  
+                  action = body.get('action')
+                  logger.info(f"MFA request received: {action}")
+                  
+                  if action == 'login_step1':
+                      return handle_login_step1(body, headers)
+                  elif action == 'login_step2':
+                      return handle_login_step2(body, headers)
+                  elif action == 'login_step3':
+                      return handle_login_step3(body, headers)
+                  else:
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Invalid action specified',
+                              'valid_actions': ['login_step1', 'login_step2', 'login_step3']
+                          })
+                      }
+                      
+              except Exception as e:
+                  logger.error(f"Unexpected error in MFA: {e}")
+                  return {
+                      'statusCode': 500,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'error': 'Internal server error',
+                          'timestamp': datetime.utcnow().isoformat()
+                      })
+                  }
+
+          def handle_login_step1(body, headers):
+              """Handle first factor authentication - Cognito username/password"""
+              try:
+                  email = body.get('email', '').strip().lower()
+                  password = body.get('password', '')
+                  
+                  if not email or not password:
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Email and password are required'
+                          })
+                      }
+                  
+                  logger.info(f"Attempting Step 1 authentication for: {email}")
+                  
+                  # Authenticate with Cognito
+                  try:
+                      response = cognito.admin_initiate_auth(
+                          UserPoolId=USER_POOL_ID,
+                          ClientId=USER_POOL_CLIENT_ID,
+                          AuthFlow='ADMIN_USER_PASSWORD_AUTH',
+                          AuthParameters={
+                              'USERNAME': email,
+                              'PASSWORD': password
+                          }
+                      )
+                      
+                      logger.info("Cognito authentication successful")
+                      
+                  except ClientError as e:
+                      error_code = e.response['Error']['Code']
+                      logger.error(f"Cognito authentication failed: {error_code}")
+                      
+                      if error_code in ['NotAuthorizedException', 'UserNotFoundException']:
+                          return {
+                              'statusCode': 401,
+                              'headers': headers,
+                              'body': json.dumps({
+                                  'error': 'Invalid email or password'
+                              })
+                          }
+                      else:
+                          return {
+                              'statusCode': 500,
+                              'headers': headers,
+                              'body': json.dumps({
+                                  'error': 'Authentication service error'
+                              })
+                          }
+                  
+                  # Get user details from Cognito
+                  try:
+                      user_response = cognito.admin_get_user(
+                          UserPoolId=USER_POOL_ID,
+                          Username=email
+                      )
+                      
+                      # Extract user ID from custom attributes
+                      user_id = None
+                      for attr in user_response['UserAttributes']:
+                          if attr['Name'] == 'custom:user_id':
+                              user_id = attr['Value']
+                              break
+                      
+                      if not user_id:
+                          logger.error("User ID not found in Cognito attributes")
+                          return {
+                              'statusCode': 500,
+                              'headers': headers,
+                              'body': json.dumps({
+                                  'error': 'User account configuration error'
+                              })
+                          }
+                      
+                      logger.info(f"Retrieved user ID: {user_id}")
+                      
+                      security_questions_table = dynamodb.Table(SECURITY_QUESTIONS_TABLE)
+                      security_response = security_questions_table.get_item(Key={'userId': user_id})
+                      
+                      if 'Item' not in security_response:
+                          return {'statusCode': 404, 'headers': headers, 'body': json.dumps({'error': 'Security question not found'})}
+                      
+                      security_question = security_response['Item']['question']
+                      
+                  except ClientError as e:
+                      logger.error(f"Failed to get user details: {e}")
+                      return {
+                          'statusCode': 500,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Failed to retrieve user information'
+                          })
+                      }
+                  
+                  # Create authentication session
+                  session_id = str(uuid.uuid4())
+                  ttl = int((datetime.utcnow() + timedelta(minutes=30)).timestamp())
+                  
+                  auth_sessions_table = dynamodb.Table(AUTH_SESSIONS_TABLE)
+                  auth_sessions_table.put_item(
+                      Item={
+                          'sessionId': session_id,
+                          'userId': user_id,
+                          'email': email,
+                          'step1Complete': True,
+                          'step2Complete': False,
+                          'step3Complete': False,
+                          'fullyAuthenticated': False,
+                          'createdDate': datetime.utcnow().isoformat(),
+                          'ttl': ttl
+                      }
+                  )
+                  
+                  logger.info(f"Created authentication session: {session_id}")
+                  
+                  return {
+                      'statusCode': 200,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'message': 'Step 1 authentication successful',
+                          'sessionId': session_id,
+                          'securityQuestion': security_question,
+                          'nextStep': 'security_question',
+                          'userId': user_id,
+                          'timestamp': datetime.utcnow().isoformat()
+                      })
+                  }
+                  
+              except Exception as e:
+                  logger.error(f"Error in Step 1 authentication: {e}")
+                  return {
+                      'statusCode': 500,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'error': 'Step 1 authentication failed'
+                      })
+                  }
+
+          def handle_login_step2(body, headers):
+              """Handle second factor authentication - Security question"""
+              try:
+                  session_id = body.get('sessionId', '')
+                  security_answer = body.get('securityAnswer', '').strip()
+                  
+                  if not session_id or not security_answer:
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Session ID and security answer are required'
+                          })
+                      }
+                  
+                  logger.info(f"Attempting Step 2 authentication for session: {session_id}")
+                  
+                  # Get session details
+                  auth_sessions_table = dynamodb.Table(AUTH_SESSIONS_TABLE)
+                  session_response = auth_sessions_table.get_item(
+                      Key={'sessionId': session_id}
+                  )
+                  
+                  if 'Item' not in session_response:
+                      return {
+                          'statusCode': 404,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Invalid or expired session'
+                          })
+                      }
+                  
+                  session = session_response['Item']
+                  user_id = session['userId']
+                  
+                  # Check if step 1 is complete
+                  if not session.get('step1Complete', False):
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Step 1 authentication not completed'
+                          })
+                      }
+                  
+                  # Check session expiration
+                  if session.get('ttl', 0) < int(datetime.utcnow().timestamp()):
+                      return {
+                          'statusCode': 401,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Session expired'
+                          })
+                      }
+                  
+                  # Get security question details
+                  security_questions_table = dynamodb.Table(SECURITY_QUESTIONS_TABLE)
+                  security_response = security_questions_table.get_item(
+                      Key={'userId': user_id}
+                  )
+                  
+                  if 'Item' not in security_response:
+                      return {
+                          'statusCode': 404,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Security question not found'
+                          })
+                      }
+                  
+                  security_data = security_response['Item']
+                  
+                  # Verify answer
+                  hashed_answer = hashlib.sha256(security_answer.lower().strip().encode()).hexdigest()
+                  
+                  if hashed_answer != security_data['hashedAnswer']:
+                      logger.warning(f"Incorrect security answer for user: {user_id}")
+                      return {
+                          'statusCode': 401,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Incorrect security answer'
+                          })
+                      }
+                  
+                  # Update session
+                  auth_sessions_table.update_item(
+                      Key={'sessionId': session_id},
+                      UpdateExpression='SET step2Complete = :val, updatedAt = :updated',
+                      ExpressionAttributeValues={
+                          ':val': True,
+                          ':updated': datetime.utcnow().isoformat()
+                      }
+                  )
+                  
+                  logger.info(f"Step 2 authentication successful for session: {session_id}")
+                  
+                  caesar_challenges_table = dynamodb.Table(CAESAR_CHALLENGES_TABLE)
+                  caesar_response = caesar_challenges_table.get_item(Key={'userId': user_id})
+                  
+                  if 'Item' not in caesar_response:
+                      return {'statusCode': 404, 'headers': headers, 'body': json.dumps({'error': 'Caesar cipher challenge not found'})}
+                  
+                  caesar_data = caesar_response['Item']
+                  
+                  return {
+                      'statusCode': 200,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'message': 'Step 2 authentication successful',
+                          'sessionId': session_id,
+                          'caesarChallenge': caesar_data['challenge'],
+                          'hint': f"Decrypt this message (Caesar cipher with shift {caesar_data['shift']})",
+                          'nextStep': 'caesar_cipher',
+                          'timestamp': datetime.utcnow().isoformat()
+                      })
+                  }
+                  
+              except Exception as e:
+                  logger.error(f"Error in Step 2 authentication: {e}")
+                  return {
+                      'statusCode': 500,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'error': 'Step 2 authentication failed'
+                      })
+                  }
+
+          def handle_login_step3(body, headers):
+              """Handle third factor authentication - Caesar cipher"""
+              try:
+                  session_id = body.get('sessionId', '')
+                  caesar_answer = body.get('caesarAnswer', '').upper().strip()
+                  
+                  if not session_id or not caesar_answer:
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Session ID and Caesar cipher answer are required'
+                          })
+                      }
+                  
+                  logger.info(f"Attempting Step 3 authentication for session: {session_id}")
+                  
+                  # Get session details
+                  auth_sessions_table = dynamodb.Table(AUTH_SESSIONS_TABLE)
+                  session_response = auth_sessions_table.get_item(
+                      Key={'sessionId': session_id}
+                  )
+                  
+                  if 'Item' not in session_response:
+                      return {
+                          'statusCode': 404,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Invalid or expired session'
+                          })
+                      }
+                  
+                  session = session_response['Item']
+                  user_id = session['userId']
+                  
+                  # Verify previous steps are complete
+                  if not session.get('step1Complete', False) or not session.get('step2Complete', False):
+                      return {
+                          'statusCode': 400,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Previous authentication steps not completed'
+                          })
+                      }
+                  
+                  # Check session expiration
+                  if session.get('ttl', 0) < int(datetime.utcnow().timestamp()):
+                      return {
+                          'statusCode': 401,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Session expired'
+                          })
+                      }
+                  
+                  # Get Caesar cipher challenge
+                  caesar_challenges_table = dynamodb.Table(CAESAR_CHALLENGES_TABLE)
+                  caesar_response = caesar_challenges_table.get_item(
+                      Key={'userId': user_id}
+                  )
+                  
+                  if 'Item' not in caesar_response:
+                      return {
+                          'statusCode': 404,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Caesar cipher challenge not found'
+                          })
+                      }
+                  
+                  caesar_data = caesar_response['Item']
+                  
+                  # Verify answer
+                  if caesar_answer != caesar_data['solution']:
+                      logger.warning(f"Incorrect Caesar cipher solution for user: {user_id}")
+                      return {
+                          'statusCode': 401,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'Incorrect Caesar cipher solution'
+                          })
+                      }
+                  
+                  # Update session as fully authenticated
+                  auth_sessions_table.update_item(
+                      Key={'sessionId': session_id},
+                      UpdateExpression='SET step3Complete = :val, fullyAuthenticated = :auth, completedAt = :completed',
+                      ExpressionAttributeValues={
+                          ':val': True,
+                          ':auth': True,
+                          ':completed': datetime.utcnow().isoformat()
+                      }
+                  )
+                  
+                  # Get user details
+                  user_details_table = dynamodb.Table(USER_DETAILS_TABLE)
+                  user_response = user_details_table.get_item(
+                      Key={'userId': user_id}
+                  )
+                  
+                  if 'Item' not in user_response:
+                      return {
+                          'statusCode': 404,
+                          'headers': headers,
+                          'body': json.dumps({
+                              'error': 'User details not found'
+                          })
+                      }
+                  
+                  user_data = user_response['Item']
+                  
+                  # Send login notification
+                  try:
+                      send_login_notification(user_data['email'], user_data['fullName'])
+                      logger.info("Sent login notification")
+                  except Exception as e:
+                      logger.error(f"Failed to send login notification: {e}")
+                  
+                  logger.info(f"Full authentication successful for user: {user_id}")
+                  
+                  return {
+                      'statusCode': 200,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'message': 'Authentication successful',
+                          'sessionId': session_id,
+                          'userId': user_id,
+                          'userType': user_data['userType'],
+                          'fullName': user_data['fullName'],
+                          'email': user_data['email'],
+                          'fullyAuthenticated': True,
+                          'timestamp': datetime.utcnow().isoformat()
+                      })
+                  }
+                  
+              except Exception as e:
+                  logger.error(f"Error in Step 3 authentication: {e}")
+                  return {
+                      'statusCode': 500,
+                      'headers': headers,
+                      'body': json.dumps({
+                          'error': 'Step 3 authentication failed'
+                      })
+                  }
+
+          def send_login_notification(email, full_name):
+              """Send login notification via SES"""
+              try:
+                  ses = boto3.client('ses')
+                  source_email = os.environ.get('SOURCE_EMAIL', 'nirbhaymeghpara123@gmail.com')
+
+                  html_content = f"""
+                  <!DOCTYPE html>
+                  <html>
+                  <head>
+                      <style>
+                          body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+                          .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+                          .header {{ background: linear-gradient(135deg, #28a745 0%, #20c997 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }}
+                          .content {{ background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }}
+                          .alert {{ background: #d4edda; border: 1px solid #c3e6cb; padding: 15px; border-radius: 5px; margin: 20px 0; }}
+                          .details {{ background: white; padding: 20px; border-radius: 8px; margin: 20px 0; }}
+                          .footer {{ text-align: center; margin-top: 30px; color: #666; }}
+                      </style>
+                  </head>
+                  <body>
+                      <div class="container">
+                          <div class="header">
+                              <h1>🔐 Successful Login</h1>
+                              <p>DALScooter Security Notification</p>
+                          </div>
+                          <div class="content">
+                              <p>Hi {full_name},</p>
+                              <p>You have successfully logged into your DALScooter account.</p>
+                              
+                              <div class="details">
+                                  <h3>📊 Login Details:</h3>
+                                  <p><strong>Email:</strong> {email}</p>
+                                  <p><strong>Login Time:</strong> {datetime.utcnow().strftime('%B %d, %Y at %H:%M UTC')}</p>
+                                  <p><strong>Authentication:</strong> ✅ Multi-factor authentication completed</p>
+                                  <p><strong>Status:</strong> Successfully authenticated</p>
+                              </div>
+                              
+                              <div class="alert">
+                                  <strong>🛡️ Security Notice:</strong> If this login wasn't initiated by you, please contact our support team immediately.
+                              </div>
+                              
+                              <p>You can now access all DALScooter features. Enjoy your ride! 🛴</p>
+                              
+                              <div class="footer">
+                                  <p>Thank you for using DALScooter!</p>
+                                  <p><em>This is an automated security notification.</em></p>
+                              </div>
+                          </div>
+                      </div>
+                  </body>
+                  </html>
+                  """
+                  
+                  ses.send_email(
+                      Source=source_email,
+                      Destination={'ToAddresses': [email]},
+                      Message={
+                          'Subject': {'Data': f'🔐 DALScooter Login Notification'},
+                          'Body': {
+                              'Html': {'Data': html_content},
+                              'Text': {'Data': f'Hi {full_name}! You successfully logged into DALScooter at {datetime.utcnow().strftime("%B %d, %Y at %H:%M UTC")}'}
+                          }
+                      }
+                  )
+                  
+                  logger.info(f"Login notification sent successfully to: {email}")
+                  
+              except Exception as e:
+                  logger.error(f"Failed to send login notification: {e}")
+                  pass
+
+  #Lambda function for Booking Creation
+  CreateBookingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+        FunctionName: CreateBookingFunction
+        Handler: create_booking.lambda_handler
+        Runtime: python3.11
+        Role: !GetAtt LambdaExecutionRole.Arn
+        Code:
+            S3Bucket: dalscooter-lambda-bucket-team10
+            S3Key: create-booking.zip
+        Environment:
+            Variables:
+                BOOKINGS_TABLE: !Ref BookingTable
+                VEHICLES_TABLE: !Ref VehiclesTable
+                QUEUE_URL: !Ref BookingQueue
+                SOURCE_EMAIL: "nirbhaymeghpara123@gmail.com"
+                USER_DETAILS_TABLE: !Ref UserDetailsTable
+    
+  BookingQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+        QueueName: BookingQueue
+  
+  GetBookingsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: GetBookingsFunction
+      Handler: get_bookings.lambda_handler
+      Runtime: python3.11
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: get-bookings.zip
+      Environment:
+        Variables:
+          BOOKINGS_TABLE: !Ref BookingTable
+  
+  GetAvailableVehiclesFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: GetAvailableVehiclesFunction
+      Handler: get_available_vehicles.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Environment:
+        Variables:
+          VEHICLES_TABLE: !Ref VehiclesTable
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: get-available-vehicles.zip
+  
+  EndBookingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: EndBookingFunction
+      Handler: end_booking.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Environment:
+        Variables:
+          VEHICLES_TABLE: !Ref VehiclesTable
+          BOOKINGS_TABLE: !Ref BookingTable
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: end-booking.zip
+  
+  #Lambda functions for FRANCHISE
+  CreateVehicleFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: CreateVehicleFunction
+      Runtime: python3.12
+      Handler: create_vehicle.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: create-vehicle.zip
+      Environment:
+        Variables:
+          VEHICLES_TABLE: !Ref VehiclesTable
+  
+  GetVehiclesFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: GetVehiclesFunction
+      Runtime: python3.12
+      Handler: get_vehicles.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: get-vehicles.zip
+      Environment:
+        Variables:
+          VEHICLES_TABLE: !Ref VehiclesTable
+
+  UpdateVehicleFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: UpdateVehiclesFunction
+      Runtime: python3.12
+      Handler: update_vehicles.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: update-vehicles.zip
+      Environment:
+        Variables:
+          VEHICLES_TABLE: !Ref VehiclesTable
+  
+  DeleteVehicleFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: delete-vehicle
+      Handler: delete_vehicle.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Environment:
+        Variables:
+          VEHICLES_TABLE: !Ref VehiclesTable
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: delete-vehicle.zip
+
+  #Chatbot lambdas
+  SubmitConcernFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: SubmitConcernChatbotFunction
+      Handler: submit_concern.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: chatbot/submit-concern.zip
+      Environment:
+        Variables:
+          CUSTOMER_CONCERNS_TABLE: !Ref CustomerConcernsTable
+          USER_DETAILS_TABLE: !Ref UserDetailsTable
+          SOURCE_EMAIL: "nirbhaymeghpara123@gmail.com"
+
+  AppNavigationHelpFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: AppNavigationHelpChatbotFunction
+      Handler: app_navigation_help.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: chatbot/app-navigation-help.zip
+  
+  GetBookingDetailsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: GetBookingDetailsChatbotFunction
+      Handler: get_booking_details.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: chatbot/get-booking-details.zip
+      Environment:
+        Variables:
+          BOOKINGS_TABLE: !Ref BookingTable
+  
+  LexRouterFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: LexRouterFunction
+      Handler: lex_router_function.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: chatbot/lex-router-function.zip
+      Environment:
+        Variables:
+          SUBMIT_CONCERN_FUNCTION_ARN: !GetAtt SubmitConcernFunction.Arn
+          GET_BOOKING_DETAILS_FUNCTION_ARN: !GetAtt GetBookingDetailsFunction.Arn
+          APP_NAVIGATION_HELP_FUNCTION_ARN: !GetAtt AppNavigationHelpFunction.Arn
+
+  # Submit Concern API Lambda Function
+  SubmitConcernApiFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-SubmitConcernApi-${Environment}'
+      Handler: submit_concern_api.lambda_handler
+      Runtime: python3.12
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          CUSTOMER_CONCERNS_TABLE: !Ref CustomerConcernsTable
+          USER_DETAILS_TABLE: !Ref UserDetailsTable
+          SOURCE_EMAIL: "nirbhaymeghpara123@gmail.com"
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: submit-concern-api.zip
+
+  #Feedback Lambda Function
+  SubmitFeedbackFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-SubmitFeedback-${Environment}'
+      Runtime: python3.9
+      Handler: submit_feedback.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          FEEDBACK_TABLE: !Ref FeedbackTable
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: submit-feedback.zip
+
+  RetrieveFeedbackFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-RetrieveFeedback-${Environment}'
+      Runtime: python3.9
+      Handler: retrieve_feedback.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          FEEDBACK_TABLE: !Ref FeedbackTable
+      Code:
+        S3Bucket: dalscooter-lambda-bucket-team10
+        S3Key: retrieve-feedback.zip
+
+  DataExportFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-DataExport-${Environment}'
+      Runtime: python3.9
+      Handler: index.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 300
+      Environment:
+        Variables:
+          USER_TABLE: !Ref UserDetailsTable
+          BOOKING_TABLE: !Ref BookingTable
+          FEEDBACK_TABLE: !Ref FeedbackTable
+          S3_BUCKET: !Ref QuickSightDataBucket
+      Code:
+        ZipFile: |
+          import boto3
+          import json
+          import os
+          from datetime import datetime
+          from decimal import Decimal
+          
+          def decimal_default(obj):
+              if isinstance(obj, Decimal):
+                  return float(obj)
+              raise TypeError
+          
+          def lambda_handler(event, context):
+              dynamodb = boto3.resource('dynamodb')
+              s3 = boto3.client('s3')
+              
+              bucket_name = os.environ['S3_BUCKET']
+              
+              try:
+                  # Export Users Data
+                  user_table = dynamodb.Table(os.environ['USER_TABLE'])
+                  users_response = user_table.scan()
+                  users = users_response.get('Items', [])
+                  upload_to_s3(s3, bucket_name, 'users.json', users)
+                  
+                  # Export Bookings Data
+                  booking_table = dynamodb.Table(os.environ['BOOKING_TABLE'])
+                  bookings_response = booking_table.scan()
+                  bookings = bookings_response.get('Items', [])
+                  upload_to_s3(s3, bucket_name, 'bookings.json', bookings)
+                  
+                  # Export Feedback Data
+                  feedback_table = dynamodb.Table(os.environ['FEEDBACK_TABLE'])
+                  feedback_response = feedback_table.scan()
+                  feedback = feedback_response.get('Items', [])
+                  upload_to_s3(s3, bucket_name, 'feedback.json', feedback)
+                  
+                  # Create separate manifest files for each dataset
+                  create_manifest_files(s3, bucket_name)
+                  
+                  return {
+                      'statusCode': 200,
+                      'body': json.dumps('Data export completed successfully')
+                  }
+              except Exception as e:
+                  print(f"Error: {str(e)}")
+                  return {
+                      'statusCode': 500,
+                      'body': json.dumps(f'Error: {str(e)}')
+                  }
+          
+          def create_manifest_files(s3_client, bucket_name):
+              # Users manifest
+              users_manifest = {
+                  "fileLocations": [
+                      {
+                          "URIPrefixes": [
+                              f"s3://{bucket_name}/users.json"
+                          ]
+                      }
+                  ],
+                  "globalUploadSettings": {
+                      "format": "JSON",
+                      "delimiter": ","
+                  }
+              }
+              
+              # Bookings manifest
+              bookings_manifest = {
+                  "fileLocations": [
+                      {
+                          "URIPrefixes": [
+                              f"s3://{bucket_name}/bookings.json"
+                          ]
+                      }
+                  ],
+                  "globalUploadSettings": {
+                      "format": "JSON",
+                      "delimiter": ","
+                  }
+              }
+              
+              # Feedback manifest
+              feedback_manifest = {
+                  "fileLocations": [
+                      {
+                          "URIPrefixes": [
+                              f"s3://{bucket_name}/feedback.json"
+                          ]
+                      }
+                  ],
+                  "globalUploadSettings": {
+                      "format": "JSON",
+                      "delimiter": ","
+                  }
+              }
+              
+              # Upload manifest files
+              s3_client.put_object(
+                  Bucket=bucket_name,
+                  Key='manifest-users.json',
+                  Body=json.dumps(users_manifest, indent=2),
+                  ContentType='application/json'
+              )
+              
+              s3_client.put_object(
+                  Bucket=bucket_name,
+                  Key='manifest-bookings.json',
+                  Body=json.dumps(bookings_manifest, indent=2),
+                  ContentType='application/json'
+              )
+              
+              s3_client.put_object(
+                  Bucket=bucket_name,
+                  Key='manifest-feedback.json',
+                  Body=json.dumps(feedback_manifest, indent=2),
+                  ContentType='application/json'
+              )
+          
+          def upload_to_s3(s3_client, bucket, key, data):
+              s3_client.put_object(
+                  Bucket=bucket,
+                  Key=key,
+                  Body=json.dumps(data, default=decimal_default, indent=2),
+                  ContentType='application/json'
+              )
+
+  DataExportSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: 'Schedule data export for QuickSight'
+      ScheduleExpression: 'rate(1 hour)'
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt DataExportFunction.Arn
+          Id: DataExportTarget
+
+  DataExportLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref DataExportFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt DataExportSchedule.Arn
+
+  # ===== INITIAL SETUP FOR QUICKSIGHT =====
+  
+  InitialSetupFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-InitialSetup-${Environment}'
+      Runtime: python3.9
+      Handler: index.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 300
+      Environment:
+        Variables:
+          USER_TABLE: !Ref UserDetailsTable
+          BOOKING_TABLE: !Ref BookingTable
+          FEEDBACK_TABLE: !Ref FeedbackTable
+          S3_BUCKET: !Ref QuickSightDataBucket
+      Code:
+        ZipFile: |
+          import json
+          import boto3
+          import cfnresponse
+          from datetime import datetime
+          from decimal import Decimal
+          import os
+          
+          def decimal_default(obj):
+              if isinstance(obj, Decimal):
+                  return float(obj)
+              raise TypeError
+          
+          def lambda_handler(event, context):
+              print(f"Event: {json.dumps(event)}")
+              
+              if event['RequestType'] == 'Delete':
+                  try:
+                      s3 = boto3.client('s3')
+                      bucket_name = os.environ['S3_BUCKET']
+                      
+                      # List and delete all objects
+                      response = s3.list_objects_v2(Bucket=bucket_name)
+                      if 'Contents' in response:
+                          objects = [{'Key': obj['Key']} for obj in response['Contents']]
+                          s3.delete_objects(Bucket=bucket_name, Delete={'Objects': objects})
+                      
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {})
+                  except Exception as e:
+                      print(f"Delete error: {str(e)}")
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {})
+                  return
+              
+              try:
+                  # Export initial data to S3
+                  export_data_to_s3()
+                  
+                  # Create separate manifest files
+                  create_manifest_files()
+                  
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, {
+                      'Message': 'Initial setup completed successfully'
+                  })
+                  
+              except Exception as e:
+                  print(f"Error: {str(e)}")
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {
+                      'Message': f'Setup failed: {str(e)}'
+                  })
+          
+          def export_data_to_s3():
+              dynamodb = boto3.resource('dynamodb')
+              s3 = boto3.client('s3')
+              bucket_name = os.environ['S3_BUCKET']
+              
+              # Export Users Data (even if empty)
+              user_table = dynamodb.Table(os.environ['USER_TABLE'])
+              try:
+                  users_response = user_table.scan()
+                  users = users_response.get('Items', [])
+              except:
+                  users = []
+              upload_to_s3(s3, bucket_name, 'users.json', users)
+              
+              # Export Bookings Data (even if empty)
+              booking_table = dynamodb.Table(os.environ['BOOKING_TABLE'])
+              try:
+                  bookings_response = booking_table.scan()
+                  bookings = bookings_response.get('Items', [])
+              except:
+                  bookings = []
+              upload_to_s3(s3, bucket_name, 'bookings.json', bookings)
+              
+              # Export Feedback Data (even if empty)
+              feedback_table = dynamodb.Table(os.environ['FEEDBACK_TABLE'])
+              try:
+                  feedback_response = feedback_table.scan()
+                  feedback = feedback_response.get('Items', [])
+              except:
+                  feedback = []
+              upload_to_s3(s3, bucket_name, 'feedback.json', feedback)
+          
+          def create_manifest_files():
+              s3 = boto3.client('s3')
+              bucket_name = os.environ['S3_BUCKET']
+              
+              # Users manifest
+              users_manifest = {
+                  "fileLocations": [
+                      {
+                          "URIPrefixes": [
+                              f"s3://{bucket_name}/users.json"
+                          ]
+                      }
+                  ],
+                  "globalUploadSettings": {
+                      "format": "JSON",
+                      "delimiter": ","
+                  }
+              }
+              
+              # Bookings manifest
+              bookings_manifest = {
+                  "fileLocations": [
+                      {
+                          "URIPrefixes": [
+                              f"s3://{bucket_name}/bookings.json"
+                          ]
+                      }
+                  ],
+                  "globalUploadSettings": {
+                      "format": "JSON",
+                      "delimiter": ","
+                  }
+              }
+              
+              # Feedback manifest
+              feedback_manifest = {
+                  "fileLocations": [
+                      {
+                          "URIPrefixes": [
+                              f"s3://{bucket_name}/feedback.json"
+                          ]
+                      }
+                  ],
+                  "globalUploadSettings": {
+                      "format": "JSON",
+                      "delimiter": ","
+                  }
+              }
+              
+              # Upload manifest files
+              s3.put_object(
+                  Bucket=bucket_name,
+                  Key='manifest-users.json',
+                  Body=json.dumps(users_manifest, indent=2),
+                  ContentType='application/json'
+              )
+              
+              s3.put_object(
+                  Bucket=bucket_name,
+                  Key='manifest-bookings.json',
+                  Body=json.dumps(bookings_manifest, indent=2),
+                  ContentType='application/json'
+              )
+              
+              s3.put_object(
+                  Bucket=bucket_name,
+                  Key='manifest-feedback.json',
+                  Body=json.dumps(feedback_manifest, indent=2),
+                  ContentType='application/json'
+              )
+          
+          def upload_to_s3(s3_client, bucket, key, data):
+              s3_client.put_object(
+                  Bucket=bucket,
+                  Key=key,
+                  Body=json.dumps(data, default=decimal_default, indent=2),
+                  ContentType='application/json'
+              )
+
+  InitialSetupTrigger:
+    Type: AWS::CloudFormation::CustomResource
+    Properties:
+      ServiceToken: !GetAtt InitialSetupFunction.Arn
+      Version: "2.0"
+      Timestamp: !Sub '${AWS::StackName}-${AWS::Region}-${AWS::AccountId}'
+    DependsOn:
+      - QuickSightDataBucket
+      - UserDetailsTable
+      - BookingTable
+      - FeedbackTable
+
+  # API Gateway
+  ApiGateway:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub '${ProjectName}-API-${Environment}'
+      Description: DALScooter Authentication API
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+
+  # API Gateway Resources
+  RegisterResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: register
+
+  AuthResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: auth
+    
+  BookResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+        RestApiId: !Ref ApiGateway
+        ParentId: !GetAtt ApiGateway.RootResourceId
+        PathPart: book
+    
+  BookingResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: bookings
+  
+  CreateVehicleResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: vehicles
+  
+  VehicleByIdResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !Ref CreateVehicleResource
+      PathPart: '{vehicle_id}'
+
+  AvailableVehiclesResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !Ref CreateVehicleResource
+      PathPart: available
+  
+  EndBookingResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !Ref BookingResource
+      PathPart: end
+
+  FeedbackResource:
+      Type: AWS::ApiGateway::Resource
+      Properties:
+        RestApiId: !Ref ApiGateway
+        ParentId: !GetAtt ApiGateway.RootResourceId
+        PathPart: feedback
+
+  ConcernResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: concerns
+
+  # API Gateway Methods
+  RegisterMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref RegisterResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${UserRegistrationFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+
+  RegisterOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref RegisterResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'POST, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+
+  AuthMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref AuthResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${MultiFactorAuthFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+
+  AuthOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref AuthResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'POST, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+
+  BookMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+        RestApiId: !Ref ApiGateway
+        ResourceId: !Ref BookResource
+        HttpMethod: POST
+        AuthorizationType: NONE
+        Integration:
+            Type: AWS_PROXY
+            IntegrationHttpMethod: POST
+            Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${CreateBookingFunction.Arn}/invocations'
+        MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+        
+  BookOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref BookResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'POST, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+  
+  GetBookingsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref BookingResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetBookingsFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+
+  GetBookingsOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref BookingResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'GET, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+  
+  CreateVehiclePostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref CreateVehicleResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${CreateVehicleFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+  
+  GetVehiclesMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref CreateVehicleResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetVehiclesFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+        - StatusCode: 403
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+        - StatusCode: 500
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+
+  UpdateVehicleMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref CreateVehicleResource
+      HttpMethod: PATCH
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${UpdateVehicleFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+
+  
+  VehicleOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref CreateVehicleResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'POST, GET, PATCH, DELETE, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+  
+  DeleteVehicleMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref VehicleByIdResource
+      HttpMethod: DELETE
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${DeleteVehicleFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+        - StatusCode: 403
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+        - StatusCode: 404
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+        - StatusCode: 500
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+  
+  DeleteVehicleOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref VehicleByIdResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'DELETE, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+  
+  EndBookingPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref EndBookingResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${EndBookingFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+        - StatusCode: 400
+        - StatusCode: 404
+        - StatusCode: 500
+  
+  EndBookingOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref EndBookingResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'POST, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+
+  # GET /vehicles/available method
+  GetAvailableVehiclesMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref AvailableVehiclesResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetAvailableVehiclesFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+        - StatusCode: 403
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+        - StatusCode: 500
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+
+  GetAvailableVehiclesOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref AvailableVehiclesResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+              method.response.header.Access-Control-Allow-Methods: "'POST, GET, PATCH, DELETE, OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Headers: true
+
+  SubmitFeedbackMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref FeedbackResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SubmitFeedbackFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+
+  RetrieveFeedbackMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref FeedbackResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${RetrieveFeedbackFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+
+  FeedbackOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref FeedbackResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+              method.response.header.Access-Control-Allow-Methods: "'GET, POST, OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: ''
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+
+  SubmitConcernMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref ConcernResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SubmitConcernApiFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+
+  ConcernOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResourceId: !Ref ConcernResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type, Authorization, user_id, user_type, x-api-key, Origin, Accept, User-Agent, Referer, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform'"
+              method.response.header.Access-Control-Allow-Methods: "'POST, OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: ''
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+
+  # API Gateway Deployment
+  ApiGatewayDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - RegisterMethod
+      - RegisterOptionsMethod
+      - AuthMethod
+      - AuthOptionsMethod
+      - BookMethod
+      - BookOptionsMethod
+      - GetBookingsMethod
+      - GetBookingsOptionsMethod
+      - CreateVehiclePostMethod
+      - GetVehiclesMethod
+      - UpdateVehicleMethod
+      - VehicleOptionsMethod
+      - DeleteVehicleMethod
+      - DeleteVehicleOptionsMethod
+      - GetAvailableVehiclesMethod
+      - GetAvailableVehiclesOptionsMethod
+      - EndBookingPostMethod
+      - EndBookingOptionsMethod
+      - SubmitFeedbackMethod
+      - RetrieveFeedbackMethod
+      - FeedbackOptionsMethod
+      - SubmitConcernMethod
+      - ConcernOptionsMethod
+    Properties:
+      RestApiId: !Ref ApiGateway
+      StageName: !Ref Environment
+      Description: !Sub 'API Gateway Deployment ${AWS::StackName} - ${AWS::Region} - ${AWS::AccountId}'
+
+  # Lambda Permissions
+  RegisterLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref UserRegistrationFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  AuthLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref MultiFactorAuthFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+    
+  BookingLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+        FunctionName: !Ref CreateBookingFunction
+        Action: lambda:InvokeFunction
+        Principal: apigateway.amazonaws.com
+        SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+  
+  GetBookingsLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GetBookingsFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/GET/bookings
+
+  GetVehiclesLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GetVehiclesFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  CreateVehicleLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CreateVehicleFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  UpdateVehicleLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref UpdateVehicleFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  DeleteVehicleLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref DeleteVehicleFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  GetAvailableVehiclesLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GetAvailableVehiclesFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/GET/vehicles/available'
+
+  EndBookingLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref EndBookingFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/POST/bookings/end'
+
+  SubmitConcernLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SubmitConcernFunction
+      Action: lambda:InvokeFunction
+      Principal: lex.amazonaws.com
+      SourceArn: !Sub "arn:aws:lex:${AWS::Region}:${AWS::AccountId}:bot/*"
+  
+  AppNavigationHelpLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AppNavigationHelpFunction
+      Action: lambda:InvokeFunction
+      Principal: lex.amazonaws.com
+      SourceArn: !Sub "arn:aws:lex:${AWS::Region}:${AWS::AccountId}:bot/*"
+  
+  GetBookingDetailsLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GetBookingDetailsFunction
+      Action: lambda:InvokeFunction
+      Principal: lex.amazonaws.com
+      SourceArn: !Sub "arn:aws:lex:${AWS::Region}:${AWS::AccountId}:bot/*"
+  
+  LexRouterInvokePermissions:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: LexRouterInvokePermissions
+      Roles: 
+        - !Ref LambdaExecutionRole
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - lambda:InvokeFunction
+            Resource:
+              - !GetAtt SubmitConcernFunction.Arn
+              - !GetAtt AppNavigationHelpFunction.Arn
+              - !GetAtt GetBookingDetailsFunction.Arn
+
+  SubmitFeedbackLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SubmitFeedbackFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  RetrieveFeedbackLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref RetrieveFeedbackFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  SubmitConcernApiLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SubmitConcernApiFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*'
+
+  # QuickSight Resources
+  QuickSightUsersDataSource:
+    Type: AWS::QuickSight::DataSource
+    Properties:
+      AwsAccountId: !Ref 'AWS::AccountId'
+      DataSourceId: !Sub '${ProjectName}-users-datasource-${Environment}'
+      Name: !Sub '${ProjectName} Users Data Source'
+      Type: S3
+      DataSourceParameters:
+        S3Parameters:
+          ManifestFileLocation:
+            Bucket: !Ref QuickSightDataBucket
+            Key: 'manifest-users.json'
+      Permissions:
+        - Principal: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:user/default/${QuickSightUserName}'
+          Actions:
+            - quicksight:DescribeDataSource
+            - quicksight:DescribeDataSourcePermissions
+            - quicksight:PassDataSource
+            - quicksight:UpdateDataSource
+            - quicksight:DeleteDataSource
+            - quicksight:UpdateDataSourcePermissions
+    DependsOn: InitialSetupTrigger
+
+  QuickSightBookingsDataSource:
+    Type: AWS::QuickSight::DataSource
+    Properties:
+      AwsAccountId: !Ref 'AWS::AccountId'
+      DataSourceId: !Sub '${ProjectName}-bookings-datasource-${Environment}'
+      Name: !Sub '${ProjectName} Bookings Data Source'
+      Type: S3
+      DataSourceParameters:
+        S3Parameters:
+          ManifestFileLocation:
+            Bucket: !Ref QuickSightDataBucket
+            Key: 'manifest-bookings.json'
+      Permissions:
+        - Principal: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:user/default/${QuickSightUserName}'
+          Actions:
+            - quicksight:DescribeDataSource
+            - quicksight:DescribeDataSourcePermissions
+            - quicksight:PassDataSource
+            - quicksight:UpdateDataSource
+            - quicksight:DeleteDataSource
+            - quicksight:UpdateDataSourcePermissions
+    DependsOn: InitialSetupTrigger
+
+  QuickSightFeedbackDataSource:
+    Type: AWS::QuickSight::DataSource
+    Properties:
+      AwsAccountId: !Ref 'AWS::AccountId'
+      DataSourceId: !Sub '${ProjectName}-feedback-datasource-${Environment}'
+      Name: !Sub '${ProjectName} Feedback Data Source'
+      Type: S3
+      DataSourceParameters:
+        S3Parameters:
+          ManifestFileLocation:
+            Bucket: !Ref QuickSightDataBucket
+            Key: 'manifest-feedback.json'
+      Permissions:
+        - Principal: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:user/default/${QuickSightUserName}'
+          Actions:
+            - quicksight:DescribeDataSource
+            - quicksight:DescribeDataSourcePermissions
+            - quicksight:PassDataSource
+            - quicksight:UpdateDataSource
+            - quicksight:DeleteDataSource
+            - quicksight:UpdateDataSourcePermissions
+    DependsOn: InitialSetupTrigger
+
+  QuickSightUsersDataSet:
+    Type: AWS::QuickSight::DataSet
+    Properties:
+      AwsAccountId: !Ref 'AWS::AccountId'
+      DataSetId: !Sub '${ProjectName}-users-dataset-${Environment}'
+      Name: 'DALScooter Users'
+      ImportMode: SPICE
+      PhysicalTableMap:
+        users-table:
+          S3Source:
+            DataSourceArn: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:datasource/${ProjectName}-users-datasource-${Environment}'
+            InputColumns:
+              - Name: userId
+                Type: STRING
+              - Name: email
+                Type: STRING
+              - Name: fullName
+                Type: STRING
+              - Name: userType
+                Type: STRING
+              - Name: registrationDate
+                Type: STRING
+              - Name: isActive
+                Type: STRING
+              - Name: createdAt
+                Type: STRING
+              - Name: updatedAt
+                Type: STRING
+      Permissions:
+        - Principal: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:user/default/${QuickSightUserName}'
+          Actions:
+            - quicksight:DescribeDataSet
+            - quicksight:DescribeDataSetPermissions
+            - quicksight:PassDataSet
+            - quicksight:DescribeIngestion
+            - quicksight:ListIngestions
+            - quicksight:UpdateDataSet
+            - quicksight:DeleteDataSet
+            - quicksight:CreateIngestion
+            - quicksight:CancelIngestion
+            - quicksight:UpdateDataSetPermissions
+    DependsOn: QuickSightUsersDataSource
+
+  QuickSightBookingsDataSet:
+    Type: AWS::QuickSight::DataSet
+    Properties:
+      AwsAccountId: !Ref 'AWS::AccountId'
+      DataSetId: !Sub '${ProjectName}-bookings-dataset-${Environment}'
+      Name: 'DALScooter Bookings'
+      ImportMode: SPICE
+      PhysicalTableMap:
+        bookings-table:
+          S3Source:
+            DataSourceArn: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:datasource/${ProjectName}-bookings-datasource-${Environment}'
+            InputColumns:
+              - Name: booking_id
+                Type: STRING
+              - Name: user_id
+                Type: STRING
+              - Name: scooter_id
+                Type: STRING
+              - Name: status
+                Type: STRING
+              - Name: location
+                Type: STRING
+              - Name: start_time
+                Type: STRING
+              - Name: end_time
+                Type: STRING
+              - Name: created_at
+                Type: STRING
+      Permissions:
+        - Principal: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:user/default/${QuickSightUserName}'
+          Actions:
+            - quicksight:DescribeDataSet
+            - quicksight:DescribeDataSetPermissions
+            - quicksight:PassDataSet
+            - quicksight:DescribeIngestion
+            - quicksight:ListIngestions
+            - quicksight:UpdateDataSet
+            - quicksight:DeleteDataSet
+            - quicksight:CreateIngestion
+            - quicksight:CancelIngestion
+            - quicksight:UpdateDataSetPermissions
+    DependsOn: QuickSightBookingsDataSource
+
+  QuickSightFeedbackDataSet:
+    Type: AWS::QuickSight::DataSet
+    Properties:
+      AwsAccountId: !Ref 'AWS::AccountId'
+      DataSetId: !Sub '${ProjectName}-feedback-dataset-${Environment}'
+      Name: 'DALScooter Feedback'
+      ImportMode: SPICE
+      PhysicalTableMap:
+        feedback-table:
+          S3Source:
+            DataSourceArn: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:datasource/${ProjectName}-feedback-datasource-${Environment}'
+            InputColumns:
+              - Name: feedback_id
+                Type: STRING
+              - Name: user_id
+                Type: STRING
+              - Name: booking_id
+                Type: STRING
+              - Name: rating
+                Type: STRING
+              - Name: sentiment
+                Type: STRING
+              - Name: status
+                Type: STRING
+              - Name: message
+                Type: STRING
+              - Name: created_at
+                Type: STRING
+      Permissions:
+        - Principal: !Sub 'arn:aws:quicksight:${AWS::Region}:${AWS::AccountId}:user/default/${QuickSightUserName}'
+          Actions:
+            - quicksight:DescribeDataSet
+            - quicksight:DescribeDataSetPermissions
+            - quicksight:PassDataSet
+            - quicksight:DescribeIngestion
+            - quicksight:ListIngestions
+            - quicksight:UpdateDataSet
+            - quicksight:DeleteDataSet
+            - quicksight:CreateIngestion
+            - quicksight:CancelIngestion
+            - quicksight:UpdateDataSetPermissions
+    DependsOn: QuickSightFeedbackDataSource
+
+  # CloudWatch Log Groups
+  UserRegistrationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${UserRegistrationFunction}'
+      RetentionInDays: 14
+
+  MultiFactorAuthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${MultiFactorAuthFunction}'
+      RetentionInDays: 14
+
+Outputs:
+  ApiGatewayUrl:
+    Description: API Gateway URL for the authentication system
+    Value: !Sub 'https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-ApiUrl'
+
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref UserPool
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-UserPoolId'
+
+  UserPoolClientId:
+    Description: Cognito User Pool Client ID
+    Value: !Ref UserPoolClient
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-UserPoolClientId'
+
+  NotificationTopicArn:
+    Description: SNS Topic ARN for notifications
+    Value: !Ref NotificationTopic
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-NotificationTopic'
+
+  ReactEnvConfig:
+    Description: Environment configuration for React app (.env file content)
+    Value: !Sub |
+      REACT_APP_API_URL=https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/${Environment}
+      REACT_APP_COGNITO_USER_POOL_ID=${UserPool}
+      REACT_APP_COGNITO_CLIENT_ID=${UserPoolClient}
+      REACT_APP_ENVIRONMENT=${Environment}
+  
+  QuickSightDataBucketName:
+    Description: S3 Bucket for QuickSight data
+    Value: !Ref QuickSightDataBucket
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-QuickSightBucket'
+
+  QuickSightUsersDataSourceId:
+    Description: QuickSight Users Data Source ID
+    Value: !Ref QuickSightUsersDataSource
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-QuickSightUsersDataSource'
+
+  QuickSightBookingsDataSourceId:
+    Description: QuickSight Bookings Data Source ID
+    Value: !Ref QuickSightBookingsDataSource
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-QuickSightBookingsDataSource'
+
+  QuickSightFeedbackDataSourceId:
+    Description: QuickSight Feedback Data Source ID
+    Value: !Ref QuickSightFeedbackDataSource
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-QuickSightFeedbackDataSource'
+
+  QuickSightUsersDataSetId:
+    Description: QuickSight Users DataSet ID
+    Value: !Ref QuickSightUsersDataSet
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-QuickSightUsersDataSet'
+
+  QuickSightBookingsDataSetId:
+    Description: QuickSight Bookings DataSet ID
+    Value: !Ref QuickSightBookingsDataSet
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-QuickSightBookingsDataSet'
+
+  QuickSightFeedbackDataSetId:
+    Description: QuickSight Feedback DataSet ID
+    Value: !Ref QuickSightFeedbackDataSet
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-QuickSightFeedbackDataSet'
+
+  QuickSightConsoleURL:
+    Description: URL to access QuickSight Console
+    Value: !Sub 'https://${AWS::Region}.quicksight.aws.amazon.com/sn/start'
+
+  DataExportFunctionName:
+    Description: Data Export Lambda Function Name
+    Value: !Ref DataExportFunction
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-DataExportFunction'
+
+  AmplifyAppId:
+    Description: Amplify App ID for manual deployment
+    Value: !GetAtt AmplifyApp.AppId
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-AmplifyAppId'
+
+  AmplifyAppName:
+    Description: Amplify App Name
+    Value: !Sub '${ProjectName}-Frontend-${Environment}'
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-AmplifyAppName'
+
+  AmplifyConsoleUrl:
+    Description: Direct link to Amplify Console for this app
+    Value: !Sub 'https://console.aws.amazon.com/amplify/apps/${AmplifyApp.AppId}/overview'
+    Export:
+      Name: !Sub '${ProjectName}-${Environment}-AmplifyConsoleUrl'
+
+  DeploymentStatus:
+    Description: Deployment status
+    Value: !Sub |
+      DEPLOYMENT SUCCESSFUL

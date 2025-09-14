@@ -1,0 +1,65 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Lex V2 Bot Skeleton Only — Intents configured separately, versioning and alias handled manually
+
+Parameters:
+  SubmitConcernLambdaArn:
+    Type: String
+  AppNavigationHelpFunctionArn:
+    Type: String
+  GetBookingDetailsFunctionArn:
+    Type: String
+  LexRouterFunctionArn:
+    Type: String
+
+Resources:
+
+  LexBotServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: LexBotServiceRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lex.amazonaws.com
+                - lexv2.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LexPermissions
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !Ref SubmitConcernLambdaArn
+                  - !Ref AppNavigationHelpFunctionArn
+                  - !Ref GetBookingDetailsFunctionArn
+                  - !Ref LexRouterFunctionArn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+
+  DalScooterLexBot:
+    Type: AWS::Lex::Bot
+    Properties:
+      Name: DalScooterVirtualAssistantBot
+      RoleArn: !GetAtt LexBotServiceRole.Arn
+      DataPrivacy:
+        ChildDirected: false
+      IdleSessionTTLInSeconds: 300
+      AutoBuildBotLocales: true
+      Description: DalScooter Virtual Assistant
+
+  LexRouterLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref LexRouterFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: lex.amazonaws.com
+      SourceArn: !Sub "arn:aws:lex:${AWS::Region}:${AWS::AccountId}:bot/*"
