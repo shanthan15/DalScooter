@@ -1,72 +1,105 @@
 🚲 DalScooter – Serverless Scooter Rental Platform
+📑 Table of Contents
 
-DalScooter is a fully serverless application built on AWS that enables secure and scalable scooter rentals. The platform supports multi-factor authentication, real-time notifications, chatbot assistance, booking management, sentiment-aware feedback, and analytics dashboards, all integrated within a React-based frontend.
+About the Project
+
+Features
+
+System Architecture
+
+Dependencies
+
+Build & Deployment
+
+Testing & Performance
+
+Future Enhancements
+
+Contributors
+
+References
+
+📖 About the Project
+
+DalScooter is a fully serverless scooter rental application built on AWS.
+It delivers a seamless experience with:
+
+Secure multi-factor authentication
+
+Real-time notifications
+
+AI-powered chatbot assistant
+
+Booking management system
+
+Sentiment-aware feedback collection
+
+Data analytics dashboards
 
 
 
-📌 Features
-
+✨ Features
 🔐 Secure Authentication
 
-Multi-factor authentication (Cognito, DynamoDB, custom Caesar cipher challenge).
+Multi-factor authentication using Cognito, DynamoDB, and custom Caesar cipher challenge
 
-Session management with TTL-based tokens.
+Session management with TTL tokens
 
-SHA-256 encrypted security Q&A.
+SHA-256 encrypted security Q&A
 
 📩 Notifications
 
-AWS SNS for email alerts on registration, login, and bookings.
+AWS SNS for email alerts (registration, login, booking)
 
-AWS SQS for event-driven workflows.
+AWS SQS for event-driven workflows
 
 💬 Virtual Assistant
 
-Amazon Lex chatbot for booking queries, navigation help, and concern submission.
+Amazon Lex chatbot for booking queries, navigation, and concern submission
 
-Lambda router for multi-intent handling.
+Lambda router for multiple intent handling
 
 📨 Message Passing
 
-Asynchronous communication between customers and franchise operators using SNS + SQS.
+Asynchronous communication between customers & operators using SNS + SQS
 
-Conversation logs stored in DynamoDB.
+Conversation logs stored in DynamoDB
 
 📊 Data Analytics & Visualization
 
-AWS QuickSight dashboards for user, booking, and sentiment trends.
+AWS QuickSight dashboards (user, booking, sentiment trends)
 
-Amazon Comprehend for sentiment analysis of customer feedback.
+Amazon Comprehend for sentiment analysis
 
 🛵 Booking Management
 
-End-to-end booking lifecycle (request → confirm → ride start → completion).
+Full booking lifecycle: request → confirm → ride → completion
 
-Real-time vehicle availability updates.
+Vehicle availability updates
 
-Automated email confirmations.
+Automated confirmation emails
 
 ⭐ Feedback System
 
-Star ratings with optional comments.
+Star ratings with optional comments
 
-Automatic sentiment detection (Positive, Negative, Neutral, Mixed).
+Sentiment detection (Positive, Negative, Neutral, Mixed)
 
-Franchise dashboard integration.
+Dashboard integration for operators
 
 🌐 Frontend
 
-Responsive React-based SPA hosted on AWS S3 + CloudFront.
+React SPA hosted on S3 + CloudFront
 
-Integrated chatbot, role-based access, and embedded analytics.
+Integrated chatbot and analytics dashboard
 
-🏗️ System Architecture
+🏗 System Architecture
 
-DalScooter follows a serverless, microservices-based architecture on AWS:
+DalScooter follows a serverless, microservices-based AWS architecture:
 
 Frontend: React (SPA) + S3 + CloudFront
 
-Authentication: Cognito + Lambda + DynamoDB (MFA)
+Authentication: Cognito + Lambda + DynamoDB
 
 Backend APIs: API Gateway + Lambda
 
@@ -74,71 +107,110 @@ Data Layer: DynamoDB + S3
 
 Notifications & Messaging: SNS + SQS
 
-AI Layer: Amazon Lex + Amazon Comprehend
+AI Layer: Amazon Lex + Comprehend
 
-Analytics Layer: QuickSight (dashboards)
+Analytics Layer: QuickSight dashboards
 
 Monitoring: CloudWatch
 
-(Insert architecture diagram here if available)
+📦 Dependencies
+🖥️ Frontend
 
-🧪 Testing & Performance
+React.js
 
-Authentication: MFA validated for all login flows.
+Bootstrap / Tailwind
 
-Booking: Success and failure scenarios handled.
+Axios
 
-Chatbot: Accurate intent recognition and error handling.
+AWS SDK
 
-Feedback: Validation + sentiment detection confirmed.
+⚙️ Backend
 
-Performance Metrics:
+AWS Lambda
 
-Lambda avg. response: 250 ms
+AWS Cognito
 
-DynamoDB queries: <50 ms
+AWS DynamoDB
 
-Frontend load time: ~1.8 s
+AWS SNS / SQS
 
-Chatbot responses: <1 s
+Amazon Lex
 
-🚀 Deployment
+Amazon Comprehend
 
-Clone the repository:
+AWS QuickSight
+
+🚀 Build & Deployment
+🔧 Backend (AWS CloudFormation + Lambda)
+
+Clone the repo
 
 git clone https://github.com/shanthan15/DalScooter.git
 cd DalScooter
 
 
-Deploy backend using CloudFormation:
+Deploy backend with CloudFormation
 
 aws cloudformation deploy \
   --template-file infrastructure.yaml \
   --stack-name DalScooterStack \
   --capabilities CAPABILITY_NAMED_IAM
 
+🌐 Frontend (React)
 
-Deploy frontend:
+Navigate to frontend folder
 
 cd frontend
+
+
+Install dependencies
+
 npm install
+
+
+Build project
+
 npm run build
+
+
+Deploy to S3
+
 aws s3 sync build/ s3://<your-s3-bucket-name> --delete
 
 
-Access the app via the CloudFront distribution URL.
+Access app via CloudFront distribution URL
+
+🧪 Testing & Performance
+
+Authentication: MFA validated across all login flows
+
+Booking: Handles success & failure scenarios
+
+Chatbot: Accurate intent recognition with fallback handling
+
+Feedback: Validation & sentiment detection confirmed
+
+Performance Metrics:
+
+Lambda avg. response: 250ms
+
+DynamoDB query: <50ms
+
+Frontend load: ~1.8s
+
+Chatbot response: <1s
 
 📈 Future Enhancements
 
-📱 Mobile app (React Native).
+📱 Mobile App (React Native)
 
-🗺️ Real-time GPS tracking of scooters.
+🗺️ Real-time GPS Tracking
 
-💳 Payment integration (Stripe/PayPal).
+💳 Payment Integration (Stripe/PayPal)
 
-🤖 Predictive ML models for demand forecasting.
+🤖 Predictive ML Analytics
 
-🔐 IoT-enabled smart locks for scooters.
+🔐 IoT-enabled smart locks
 
 👨‍💻 Contributors
 
